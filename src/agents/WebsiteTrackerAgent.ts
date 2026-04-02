@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
+import { analyzeTextChange } from '../services/diff';
 import type { SnapshotRecord } from '../types/snapshot';
 import type { TrackedSite } from '../types/tracker';
 
@@ -149,14 +150,20 @@ export class WebsiteTrackerAgent extends DurableObject {
 	private saveSnapshot(input: SaveSnapshotInput): SnapshotRecord {
 		const now = new Date().toISOString();
 		const snapshotId = crypto.randomUUID();
+		const previousSnapshot = this.getLatestSnapshot();
 
-		const latest = this.getLatestSnapshot();
-		const changeStatus = latest === null ? 'first_snapshot' : latest.contentHash === input.contentHash ? 'unchanged' : 'changed';
+		const diff = analyzeTextChange(previousSnapshot?.rawText ?? null, input.rawText);
 
 		this.ctx.storage.sql.exec(
 			`
         INSERT INTO snapshots (
-          id, site_id, fetched_at, content_hash, raw_text, change_status, change_summary
+          id,
+          site_id,
+          fetched_at,
+          content_hash,
+          raw_text,
+          change_status,
+          change_summary
         )
         VALUES (?, ?, ?, ?, ?, ?, ?)
       `,
@@ -165,8 +172,8 @@ export class WebsiteTrackerAgent extends DurableObject {
 			now,
 			input.contentHash,
 			input.rawText,
-			changeStatus,
-			null,
+			diff.changeStatus,
+			diff.summary,
 		);
 
 		const site = this.getSite();
@@ -188,8 +195,8 @@ export class WebsiteTrackerAgent extends DurableObject {
 			fetchedAt: now,
 			contentHash: input.contentHash,
 			rawText: input.rawText,
-			changeStatus,
-			changeSummary: null,
+			changeStatus: diff.changeStatus,
+			changeSummary: diff.summary,
 		};
 	}
 
