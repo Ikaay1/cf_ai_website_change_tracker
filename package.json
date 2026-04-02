@@ -9,6 +9,7 @@
     "cf-typegen": "wrangler types"
   },
   "devDependencies": {
+    "@cloudflare/puppeteer": "^1.0.6",
     "@types/node": "^25.5.0",
     "typescript": "^5.9.3",
     "wrangler": "^4.79.0"
