@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Website Change Tracker</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="hero">
+        <h1>Website Change Tracker</h1>
+        <p>
+          Track a website, take snapshots, detect changes, and generate AI summaries.
+        </p>
+      </header>
+
+      <section class="card">
+        <h2>Add a website</h2>
+
+        <form id="track-form" class="form-grid">
+          <label>
+            <span>Website URL</span>
+            <input
+              id="url"
+              name="url"
+              type="url"
+              placeholder="https://example.com"
+              required
+            />
+          </label>
+
+          <label>
+            <span>Label (optional)</span>
+            <input
+              id="label"
+              name="label"
+              type="text"
+              placeholder="Example site"
+            />
+          </label>
+
+          <div class="actions">
+            <button type="submit">Track site</button>
+            <button type="button" id="snapshot-button">Run snapshot</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Scheduling</h2>
+
+        <form id="schedule-form" class="form-grid">
+          <label>
+            <span>Auto-check interval (minutes)</span>
+            <input
+              id="intervalMinutes"
+              name="intervalMinutes"
+              type="number"
+              min="5"
+              value="5"
+              required
+            />
+          </label>
+
+          <div class="actions">
+            <button type="submit">Enable auto-check</button>
+            <button type="button" id="disable-schedule-button">Disable auto-check</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card">
+        <h2>Latest response</h2>
+        <pre id="output">No actions yet.</pre>
+      </section>
+    </main>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

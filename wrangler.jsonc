@@ -4,15 +4,15 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-03-16",
   "migrations": [
-  {
-    "tag": "v1",
-    "new_sqlite_classes": ["WebsiteTrackerAgent"]
-  },
-  {
-    "tag": "v2",
-    "new_sqlite_classes": []
-  }
-],
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["WebsiteTrackerAgent"]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": []
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {
@@ -27,6 +27,9 @@
   },
   "ai": {
     "binding": "AI"
+  },
+  "assets": {
+    "directory": "./public"
   },
   "observability": {
     "enabled": true
