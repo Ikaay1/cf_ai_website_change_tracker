@@ -1,9 +1,10 @@
 import { ZodError } from 'zod';
 import { WebsiteTrackerAgent } from './agents/WebsiteTrackerAgent';
 import { sha256Hex } from './lib/hash';
-import { makeSiteId, normalizeUrl, parseTrackRequest } from './lib/validate';
+import { makeSiteId, normalizeUrl, parseScheduleRequest, parseTrackRequest } from './lib/validate';
 import { fetchRenderedPageContent } from './services/browser';
 import { generateChangeSummary } from './services/ai';
+import { analyzeTextChange } from './services/diff';
 import type { Env } from './types/env';
 import type { SnapshotRecord } from './types/snapshot';
 
@@ -37,8 +38,7 @@ export default {
 				const normalizedUrl = normalizeUrl(parsed.url);
 				const siteId = makeSiteId(normalizedUrl);
 
-				const id = env.WEBSITE_TRACKER_AGENT.idFromName(siteId);
-				const stub = env.WEBSITE_TRACKER_AGENT.get(id);
+				const stub = env.WEBSITE_TRACKER_AGENT.get(env.WEBSITE_TRACKER_AGENT.idFromName(siteId));
 
 				return await stub.fetch('http://internal/create', {
 					method: 'POST',
@@ -61,8 +61,7 @@ export default {
 				const normalizedUrl = normalizeUrl(parsed.url);
 				const siteId = makeSiteId(normalizedUrl);
 
-				const id = env.WEBSITE_TRACKER_AGENT.idFromName(siteId);
-				const stub = env.WEBSITE_TRACKER_AGENT.get(id);
+				const stub = env.WEBSITE_TRACKER_AGENT.get(env.WEBSITE_TRACKER_AGENT.idFromName(siteId));
 
 				await stub.fetch('http://internal/create', {
 					method: 'POST',
@@ -91,11 +90,13 @@ export default {
 				let aiSummary: string | null = null;
 
 				if (previousSnapshot && previousSnapshot.contentHash !== contentHash && previousSnapshot.rawText !== pageContent.text) {
+					const diff = analyzeTextChange(previousSnapshot.rawText, pageContent.text);
+
 					aiSummary = await generateChangeSummary(env, {
 						siteUrl: normalizedUrl,
 						previousText: previousSnapshot.rawText,
 						currentText: pageContent.text,
-						deterministicSummary: previousSnapshot.changeSummary ?? 'The page content changed.',
+						deterministicSummary: diff.summary,
 					});
 				}
 
@@ -132,13 +133,55 @@ export default {
 			}
 		}
 
-		return json(
-			{
-				ok: false,
-				error: 'Not found',
-			},
-			{ status: 404 },
-		);
+		if (request.method === 'POST' && url.pathname === '/schedule') {
+			try {
+				const body = await request.json();
+				const parsed = parseScheduleRequest(body);
+				const normalizedUrl = normalizeUrl(parsed.url);
+				const siteId = makeSiteId(normalizedUrl);
+
+				const stub = env.WEBSITE_TRACKER_AGENT.get(env.WEBSITE_TRACKER_AGENT.idFromName(siteId));
+
+				await stub.fetch('http://internal/create', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						siteId,
+						url: normalizedUrl,
+					}),
+				});
+
+				return await stub.fetch('http://internal/schedule', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify({
+						intervalMinutes: parsed.intervalMinutes,
+						enabled: parsed.enabled,
+					}),
+				});
+			} catch (error) {
+				return handleError(error);
+			}
+		}
+
+		if (request.method === 'POST' && url.pathname === '/run-check') {
+			try {
+				const body = await request.json();
+				const parsed = parseTrackRequest(body);
+				const normalizedUrl = normalizeUrl(parsed.url);
+				const siteId = makeSiteId(normalizedUrl);
+
+				const stub = env.WEBSITE_TRACKER_AGENT.get(env.WEBSITE_TRACKER_AGENT.idFromName(siteId));
+
+				return await stub.fetch('http://internal/run-check', {
+					method: 'POST',
+				});
+			} catch (error) {
+				return handleError(error);
+			}
+		}
+
+		return json({ ok: false, error: 'Not found' }, { status: 404 });
 	},
 } satisfies ExportedHandler<Env>;
 
