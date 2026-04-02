@@ -29,7 +29,7 @@ const scheduleRequestSchema = z.object({
 				return false;
 			}
 		}, 'URL must use http or https'),
-	intervalMinutes: z.number().int().min(5).max(10080),
+	intervalMinutes: z.number().int().min(1).max(10080),
 	enabled: z.boolean().optional().default(true),
 });
 
