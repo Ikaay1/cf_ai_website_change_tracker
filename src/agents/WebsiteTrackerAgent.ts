@@ -13,6 +13,7 @@ type SaveSnapshotInput = {
 	siteId: string;
 	rawText: string;
 	contentHash: string;
+	changeSummary?: string | null;
 };
 
 export class WebsiteTrackerAgent extends DurableObject {
@@ -52,10 +53,7 @@ export class WebsiteTrackerAgent extends DurableObject {
 			const body = (await request.json()) as CreateSiteInput;
 			const site = this.createOrUpdateSite(body);
 
-			return Response.json({
-				ok: true,
-				site,
-			});
+			return Response.json({ ok: true, site });
 		}
 
 		if (request.method === 'GET' && url.pathname === '/site') {
@@ -65,20 +63,14 @@ export class WebsiteTrackerAgent extends DurableObject {
 				return Response.json({ ok: false, error: 'Site not found' }, { status: 404 });
 			}
 
-			return Response.json({
-				ok: true,
-				site,
-			});
+			return Response.json({ ok: true, site });
 		}
 
 		if (request.method === 'POST' && url.pathname === '/snapshots') {
 			const body = (await request.json()) as SaveSnapshotInput;
 			const snapshot = this.saveSnapshot(body);
 
-			return Response.json({
-				ok: true,
-				snapshot,
-			});
+			return Response.json({ ok: true, snapshot });
 		}
 
 		if (request.method === 'GET' && url.pathname === '/snapshots/latest') {
@@ -88,10 +80,17 @@ export class WebsiteTrackerAgent extends DurableObject {
 				return Response.json({ ok: false, error: 'Snapshot not found' }, { status: 404 });
 			}
 
-			return Response.json({
-				ok: true,
-				snapshot,
-			});
+			return Response.json({ ok: true, snapshot });
+		}
+
+		if (request.method === 'GET' && url.pathname === '/snapshots/previous') {
+			const snapshot = this.getPreviousSnapshot();
+
+			if (!snapshot) {
+				return Response.json({ ok: false, error: 'Previous snapshot not found' }, { status: 404 });
+			}
+
+			return Response.json({ ok: true, snapshot });
 		}
 
 		return Response.json({ ok: false, error: 'Not found' }, { status: 404 });
@@ -173,7 +172,7 @@ export class WebsiteTrackerAgent extends DurableObject {
 			input.contentHash,
 			input.rawText,
 			diff.changeStatus,
-			diff.summary,
+			input.changeSummary ?? diff.summary,
 		);
 
 		const site = this.getSite();
@@ -196,7 +195,7 @@ export class WebsiteTrackerAgent extends DurableObject {
 			contentHash: input.contentHash,
 			rawText: input.rawText,
 			changeStatus: diff.changeStatus,
-			changeSummary: diff.summary,
+			changeSummary: input.changeSummary ?? diff.summary,
 		};
 	}
 
@@ -253,6 +252,49 @@ export class WebsiteTrackerAgent extends DurableObject {
         FROM snapshots
         ORDER BY fetched_at DESC
         LIMIT 1
+      `,
+		);
+
+		const rows = Array.from(result);
+		const row = rows[0];
+
+		if (!row) {
+			return null;
+		}
+
+		return {
+			id: row.id,
+			siteId: row.site_id,
+			fetchedAt: row.fetched_at,
+			contentHash: row.content_hash,
+			rawText: row.raw_text,
+			changeStatus: row.change_status,
+			changeSummary: row.change_summary,
+		};
+	}
+
+	private getPreviousSnapshot(): SnapshotRecord | null {
+		const result = this.ctx.storage.sql.exec<{
+			id: string;
+			site_id: string;
+			fetched_at: string;
+			content_hash: string;
+			raw_text: string;
+			change_status: 'first_snapshot' | 'changed' | 'unchanged' | 'error';
+			change_summary: string | null;
+		}>(
+			`
+        SELECT
+          id,
+          site_id,
+          fetched_at,
+          content_hash,
+          raw_text,
+          change_status,
+          change_summary
+        FROM snapshots
+        ORDER BY fetched_at DESC
+        LIMIT 1 OFFSET 1
       `,
 		);
 

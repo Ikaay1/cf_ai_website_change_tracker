@@ -3,7 +3,9 @@ import { WebsiteTrackerAgent } from './agents/WebsiteTrackerAgent';
 import { sha256Hex } from './lib/hash';
 import { makeSiteId, normalizeUrl, parseTrackRequest } from './lib/validate';
 import { fetchRenderedPageContent } from './services/browser';
+import { generateChangeSummary } from './services/ai';
 import type { Env } from './types/env';
+import type { SnapshotRecord } from './types/snapshot';
 
 export { WebsiteTrackerAgent };
 
@@ -40,9 +42,7 @@ export default {
 
 				return await stub.fetch('http://internal/create', {
 					method: 'POST',
-					headers: {
-						'content-type': 'application/json',
-					},
+					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
 						siteId,
 						url: normalizedUrl,
@@ -66,9 +66,7 @@ export default {
 
 				await stub.fetch('http://internal/create', {
 					method: 'POST',
-					headers: {
-						'content-type': 'application/json',
-					},
+					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
 						siteId,
 						url: normalizedUrl,
@@ -79,29 +77,42 @@ export default {
 				const pageContent = await fetchRenderedPageContent(env, normalizedUrl);
 				const contentHash = await sha256Hex(pageContent.text);
 
+				const latestSnapshotResponse = await stub.fetch('http://internal/snapshots/latest');
+
+				let previousSnapshot: SnapshotRecord | null = null;
+				if (latestSnapshotResponse.ok) {
+					const latestJson = (await latestSnapshotResponse.json()) as {
+						ok: boolean;
+						snapshot: SnapshotRecord;
+					};
+					previousSnapshot = latestJson.snapshot;
+				}
+
+				let aiSummary: string | null = null;
+
+				if (previousSnapshot && previousSnapshot.contentHash !== contentHash && previousSnapshot.rawText !== pageContent.text) {
+					aiSummary = await generateChangeSummary(env, {
+						siteUrl: normalizedUrl,
+						previousText: previousSnapshot.rawText,
+						currentText: pageContent.text,
+						deterministicSummary: previousSnapshot.changeSummary ?? 'The page content changed.',
+					});
+				}
+
 				const saveResponse = await stub.fetch('http://internal/snapshots', {
 					method: 'POST',
-					headers: {
-						'content-type': 'application/json',
-					},
+					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
 						siteId,
 						rawText: pageContent.text,
 						contentHash,
+						changeSummary: aiSummary,
 					}),
 				});
 
 				const saved = (await saveResponse.json()) as {
 					ok: boolean;
-					snapshot: {
-						id: string;
-						siteId: string;
-						fetchedAt: string;
-						contentHash: string;
-						rawText: string;
-						changeStatus: string;
-						changeSummary: string | null;
-					};
+					snapshot: SnapshotRecord;
 				};
 
 				return json({
@@ -110,6 +121,7 @@ export default {
 					finalUrl: pageContent.finalUrl,
 					title: pageContent.title,
 					textLength: pageContent.text.length,
+					usedAI: aiSummary !== null,
 					snapshot: {
 						...saved.snapshot,
 						rawTextPreview: pageContent.text.slice(0, 300),
@@ -118,12 +130,6 @@ export default {
 			} catch (error) {
 				return handleError(error);
 			}
-		}
-
-		if (request.method === 'GET' && url.pathname === '/agent-test') {
-			const id = env.WEBSITE_TRACKER_AGENT.idFromName('test');
-			const stub = env.WEBSITE_TRACKER_AGENT.get(id);
-			return stub.fetch('http://internal/site');
 		}
 
 		return json(

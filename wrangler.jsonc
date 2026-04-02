@@ -21,6 +21,9 @@
     "binding": "BROWSER",
     "remote": true
   },
+  "ai": {
+    "binding": "AI"
+  },
   "observability": {
     "enabled": true
   },
